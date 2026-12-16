@@ -66,7 +66,7 @@ wsl --shutdown
 
 ```bash
 sudo apt update && sudo apt install -y git
-git clone https://github.com/<ваш_логин>/galaktika-atc.git ~/galaktika-atc
+git clone https://github.com/japNslow/galaktika-atc.git ~/galaktika-atc
 cd ~/galaktika-atc
 sudo bash install-wsl.sh
 ```
