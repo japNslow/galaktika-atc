@@ -1,0 +1,9 @@
+.env
+runtime/
+__pycache__/
+*.pyc
+*.raw.wav
+audio/candidates/
+*.log
+welcome_preview.wav
+/tmp/
