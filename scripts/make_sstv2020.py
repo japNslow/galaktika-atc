@@ -19,65 +19,18 @@ W, H = 320, 256
 
 
 def make_image():
-    rng = np.random.default_rng(2020)
-    # фон: почти чёрный с холодным гулким свечением в центре
-    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-    dist = np.sqrt((xx - W / 2) ** 2 + (yy - H / 2) ** 2) / 150.0
-    glow = np.clip(1.0 - dist, 0, 1) ** 2
-    bg = np.zeros((H, W, 3), dtype=np.float32)
-    bg[..., 0] = 3 + glow * 8
-    bg[..., 1] = 6 + glow * 38
-    bg[..., 2] = 10 + glow * 46
-    img = Image.fromarray(np.clip(bg, 0, 255).astype(np.uint8), "RGB")
+    # минимализм: почти чёрный фон и огромный светлый восклицательный знак
+    S = 4
+    Wb, Hb = W * S, H * S
+    img = Image.new("RGB", (Wb, Hb), (4, 6, 8))
     draw = ImageDraw.Draw(img)
-
-    # звёзды-помехи
-    for _ in range(70):
-        x = int(rng.integers(0, W)); y = int(rng.integers(0, H))
-        b = int(rng.integers(70, 170))
-        draw.point((x, y), fill=(b, min(255, b + 15), min(255, b + 25)))
-
-    # тонкое разорванное кольцо-предупреждение вокруг знака
-    ring = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(ring)
-    box = (38, 14, 282, 244)
-    for a0, a1 in ((205, 250), (280, 320), (350, 390), (425, 460), (500, 535)):
-        rd.arc(box, a0, a1, fill=(70, 155, 150, 150), width=2)
-    img = Image.alpha_composite(img.convert("RGBA"), ring).convert("RGB")
-
-    # ОГРОМНЫЙ ВОСКЛИЦАТЕЛЬНЫЙ ЗНАК: свечение + тело
-    glow_layer = Image.new("L", (W, H), 0)
-    gd = ImageDraw.Draw(glow_layer)
-    gd.polygon([(131, 22), (189, 22), (174, 162), (146, 162)], fill=255)
-    gd.ellipse((128, 176, 192, 240), fill=255)
-    glow_blur = glow_layer.filter(ImageFilter.GaussianBlur(10))
-    base = np.asarray(img).astype(np.float32)
-    gl = np.asarray(glow_blur).astype(np.float32) / 255.0
-    base += gl[..., None] * np.array([40, 130, 120], dtype=np.float32)
-    img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8), "RGB")
-    draw = ImageDraw.Draw(img)
-
-    # сам знак — костяной, чуть потемневший по краям
-    draw.polygon([(136, 24), (184, 24), (171, 156), (149, 156)], fill=(230, 224, 186))
-    draw.rectangle((149, 156, 171, 164), fill=(212, 206, 168))
-    draw.ellipse((138, 180, 182, 224), fill=(230, 224, 186))
-    # внутренняя тень для объёма
-    draw.polygon([(168, 26), (184, 24), (171, 156), (163, 156)], fill=(198, 194, 158))
-    draw.ellipse((166, 182, 182, 222), fill=(198, 194, 158))
-
-    try:
-        font_tiny = ImageFont.truetype("/usr/share/fonts/TTF/DejaVuSansMono.ttf", 10)
-    except Exception:
-        font_tiny = ImageFont.load_default()
-    draw.text((14, 8), "UNKNOWN SIGNAL", font=font_tiny, fill=(120, 180, 165))
-    draw.text((14, 22), "OBJEKT 20-20", font=font_tiny, fill=(80, 125, 120))
-    draw.text((262, 236), "20:20", font=font_tiny, fill=(140, 185, 170))
-
-    img = img.filter(ImageFilter.GaussianBlur(0.3))
-    arr = np.asarray(img).astype(np.float32)
-    arr += rng.normal(0, 3.5, arr.shape)
-    arr = np.clip(arr, 0, 255).astype(np.uint8)
-    return Image.fromarray(arr, "RGB")
+    ex = (232, 230, 220)
+    # вертикальная часть знака (чуть сужается книзу)
+    draw.polygon([(132 * S, 28 * S), (188 * S, 28 * S), (176 * S, 162 * S), (144 * S, 162 * S)], fill=ex)
+    # точка
+    draw.ellipse((134 * S, 184 * S, 186 * S, 236 * S), fill=ex)
+    img = img.resize((W, H), Image.LANCZOS)
+    return img
 
 def main():
     img = make_image()

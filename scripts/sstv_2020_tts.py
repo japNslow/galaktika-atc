@@ -22,49 +22,20 @@ MONTHS = ["January", "February", "March", "April", "May", "June", "July", "Augus
           "September", "October", "November", "December"]
 
 
-def key():
-    k = os.environ.get("FISH_API_KEY")
-    if k:
-        return k
-    for p in (ROOT / ".env", ROOT.parent / "videos" / "smeshnoe-video" / ".env"):
-        if p.exists():
-            for l in p.read_text().splitlines():
-                if l.startswith("FISH_API_KEY="):
-                    return l.split("=", 1)[1].strip()
-    raise SystemExit("no FISH_API_KEY")
-
-
 def tts(text, out_wav):
-    body = json.dumps({"text": text, "reference_id": VOICE_ROBOT, "format": "wav",
-                       "sample_rate": 44100, "latency": "normal", "temperature": 0.6,
-                       "normalize": True}).encode()
-    h = {"Authorization": "Bearer " + key(), "Content-Type": "application/json",
-         "model": "s3-pro-free"}
-    for attempt in range(6):
-        try:
-            req = urllib.request.Request("https://api.fish.audio/v1/tts", data=body, headers=h, method="POST")
-            raw = urllib.request.urlopen(req, timeout=120).read()
-            tmp = out_wav + ".raw.wav"
-            tmp_out = out_wav + ".tmp.wav"
-            pathlib.Path(tmp).write_bytes(raw)
-            flt = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
-                   "silenceremove=stop_periods=-1:stop_duration=0.25:stop_threshold=-45dB:stop_silence=0.15,"
-                   "asetrate=44100*0.64,aresample=44100,atempo=1.5625,"
-                   "highpass=f=150,lowpass=f=2600,bass=g=6:f=140,"
-                   "acrusher=bits=6:mix=0.12,"
-                   "aecho=0.8:0.7:70|160:0.4|0.25,"
-                   "tremolo=f=2.5:d=0.12,"
-                   "loudnorm=I=-14:TP=-1.2:LRA=9")
-            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tmp, "-af", flt,
-                            "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le", tmp_out], check=True)
-            # атомарно: файл появляется только когда полностью готов
-            os.replace(tmp_out, out_wav)
-            pathlib.Path(tmp).unlink(missing_ok=True)
-            return
-        except Exception as e:
-            print("[sstv_2020] tts retry", attempt, repr(e)[:120], flush=True)
-            time.sleep(3 + attempt * 2)
-    raise SystemExit("tts failed")
+    """Озвучка встроенным в Linux espeak-ng (старый мрачный английский голос)."""
+    tmp = out_wav + ".raw.wav"
+    tmp_out = out_wav + ".tmp.wav"
+    subprocess.run(["espeak-ng", "-v", "en-gb", "-s", "122", "-p", "20", "-a", "185",
+                    "-g", "4", "-w", tmp, text], check=True)
+    flt = ("highpass=f=150,lowpass=f=2700,bass=g=5:f=140,"
+           "aecho=0.8:0.65:55|120:0.35|0.22,"
+           "loudnorm=I=-14:TP=-1.2:LRA=9")
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tmp, "-af", flt,
+                    "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le", tmp_out], check=True)
+    # атомарно: файл появляется только когда полностью готов
+    os.replace(tmp_out, out_wav)
+    pathlib.Path(tmp).unlink(missing_ok=True)
 
 
 def n2w(n):
