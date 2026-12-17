@@ -102,7 +102,7 @@ New-NetFirewallRule -DisplayName "Asterisk SIP/RTP" -Direction Inbound -Protocol
 
 ```bash
 sudo asterisk -rx 'pjsip show transports'   # transport-udp 0.0.0.0:5060
-sudo asterisk -rx 'pjsip show endpoints'    # 1001..1003
+sudo asterisk -rx 'pjsip show endpoints'    # 1001..1003, 2000
 ```
 
 ### 5. Настроить телефон (Linphone и аналоги)
@@ -121,7 +121,12 @@ sudo asterisk -rx 'pjsip show endpoints'    # 1001..1003
 | Codec | PCMU / ulaw первым |
 | DTMF | Auto / RFC2833 |
 
-Другие аккаунты: `1002 / galaktika1002`, `1003 / galaktika1003`.
+Другие аккаунты: `1002 / galaktika1002`, `1003 / galaktika1003`, `2000 / galaktika2000` (отдельный аккаунт для телефона).
+
+**Звонок с ПК на телефон:** добавьте на телефон второй SIP‑аккаунт
+`2000 / galaktika2000` (тот же сервер `192.168.0.106`), и с ПК (MicroSIP, аккаунт `1001`)
+просто наберите `2000`. Внутренние вызовы работают и в обратную сторону: с телефона
+наберите `1001` / `1002` / `1003` — придут прямо на софтфон.
 
 После регистрации наберите `79273840910` (или другой номер из таблицы выше)
 и нажмите вызов. Например, для автоменю (`79273840911`) дождитесь
