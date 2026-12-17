@@ -2,7 +2,7 @@
 """+7 484 234-99-81 — компания «Два Нуля».
 
 1. Женский автоответчик: «Вы позвонили в компанию „Два Нуля“…»
-2. 60 секунд ожидания оператора под музыку из лифта (Kevin MacLeod — Local Forecast)
+2. 60 секунд ожидания оператора под старую музыку ожидания МТС
 3. Сломанный факс БЕЗ dial-up (без гудка и хэндшейка — сразу передача/скрип)
 
 Плюс звуки для «ожидания сотрудника» на любой трёхзначный номер:
@@ -93,17 +93,17 @@ def main():
     shutil.copy(greet, RUNTIME / "dvanulya_greet.wav")
     print("dvanulya_greet.wav", round(len(readwav(greet)) / SR, 2), "s")
 
-    # 2) 60 секунд ожидания оператора под музыку из лифта (без плавных переходов)
-    src = TMP / "elevator_km.wav"
+    # 2) 60 секунд ожидания оператора под старую музыку ожидания МТС
+    src = TMP / "mts_hold.wav"
     if not src.exists():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
-                        "-o", str(TMP / "elevator_km.%(ext)s"),
-                        "https://soundcloud.com/user-428259514/kevin-macleod-local-forecast"], check=True)
-    music = to8k(src, TMP / "elevator_km_8k.wav")
+                        "-o", str(TMP / "mts_hold.%(ext)s"),
+                        "https://www.youtube.com/watch?v=1TsmSIohyjk"], check=True)
+    music = to8k(src, TMP / "mts_hold_8k.wav")
     hold = SFX / "dvanulya_hold.wav"
-    writewav(hold, hold_from(music, 60.0, 8.0))
+    writewav(hold, hold_from(music, 60.0, 0.0))
     shutil.copy(hold, RUNTIME / "dvanulya_hold.wav")
-    print("dvanulya_hold.wav 60.0 s")
+    print("dvanulya_hold.wav 60.0 s (MTS hold)")
 
     # 3) сломанный факс без dial-up: берём fax_40910.wav начиная с 19.5 с
     #    (после гудка 425 Гц, хэндшейка и трёх бипов ошибки — сразу скрип передачи)
