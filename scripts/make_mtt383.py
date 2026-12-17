@@ -26,7 +26,7 @@ def to8k(src, dst):
 def main():
     music = to8k(TMP / "elevator_km.wav", TMP / "elevator_km_8k.wav")
     ad = to8k(PROMPTS / "mtt_ad.wav", TMP / "mtt_ad_8k.wav")
-    dur = 63.0
+    dur = 60.0
     n = int(dur * SR)
     mix = np.zeros(n, dtype=np.float32)
     # музыка из лифта — начиная с 8-й секунды, зацикливаем на 63 с
@@ -44,7 +44,7 @@ def main():
         s = int(t * SR); e = min(n, s + len(ad))
         g = ad[:e - s] / (np.max(np.abs(ad)) + 1e-6) * 0.95
         mix[s:e] += g
-        t += 8.9
+        t += 15.0  # реклама с паузой ~7 секунд
     mix = np.tanh(mix * 1.05)
     m = np.max(np.abs(mix)) + 1e-6
     mix = (mix * (0.96 / m)).astype(np.float32)
