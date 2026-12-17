@@ -20,30 +20,32 @@ def norm(x, level=0.95):
     return (x * (level / m_)).astype(np.float32)
 
 
-def demonize(v, rate=0.62, seed=666, echo=True):
-    """Голос -> жуткий демон: ниже тон, кольцевая модуляция, рык, эхо, биткраш."""
+def demonize(v, rate=0.68, seed=666, echo=True):
+    """Голос -> жуткий демон, но чёткий: ниже тон, лёгкая модуляция, меньше шума."""
     rng = np.random.default_rng(seed)
     x = v.copy().astype(np.float32)
-    # понижаем тон (ресемплинг)
+    # понижаем тон (ресемплинг) — умеренно, чтобы речь оставалась разборчивой
     idx = np.arange(0, len(x) - 1, rate)
     x = np.interp(idx, np.arange(len(x)), x).astype(np.float32)
     n = len(x); t = np.arange(n) / SR
-    # кольцевая модуляция + субгармоника
-    x = x * (0.65 + 0.35 * np.sin(2 * np.pi * 43 * t)).astype(np.float32)
-    x += 0.25 * np.sin(2 * np.pi * 57 * t) * np.abs(x)
-    # рычащий шум-гроул
-    growl = band_noise(n, seed) * 0.25 * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 14 * t)))
+    # лёгкая кольцевая модуляция
+    x = x * (0.85 + 0.15 * np.sin(2 * np.pi * 43 * t)).astype(np.float32)
+    # едва слышный рык-подложка
+    growl = band_noise(n, seed) * 0.07 * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 14 * t)))
     x += growl.astype(np.float32)
-    # эхо
+    # короткое эхо (тише)
     if echo:
-        for d, g in ((0.09, 0.35), (0.19, 0.22), (0.32, 0.12)):
+        for d, g in ((0.08, 0.18), (0.16, 0.08)):
             k = int(d * SR)
             y = np.zeros_like(x); y[k:] = x[:-k] * g
             x += y
-    # жёсткий биткраш + перегруз
-    x = bitcrush(x * 1.15, bits=5, hold=3)
-    x = np.tanh(x * 1.7)
-    return norm(x, 0.96)
+    # мягкий биткраш + перегруз, но голос не жуётся
+    x = bitcrush(x * 1.1, bits=6, hold=2)
+    x = np.tanh(x * 1.35)
+    # компрессия RMS: поднимаем среднюю громкость, чтобы не тонул в фонке
+    x = x / (np.max(np.abs(x)) + 1e-6) * 0.9
+    x = np.tanh(x * 2.2)
+    return norm(x, 0.99)
 
 
 def make_roar(dur=2.2, seed=13):
