@@ -44,9 +44,11 @@ def cut(src, rng, dur):
 def main():
     rng = np.random.default_rng(25580)
     random.seed(25580)
-    src = {n: to8k(n + ".wav") for n in ("m255_gang", "m255_alo", "m255_alo2", "m255_rom", "m255_fart", "m255_farts") if (TMP / (n + ".wav")).exists()}
+    names = ["m255_gang", "m255_alo", "m255_alo2", "m255_rom", "m255_fart", "m255_farts", "m255_hardstyle"]
+    names += sorted(p.stem for p in TMP.glob("meme_*.wav") if not p.stem.endswith("_8k"))
+    src = {n: to8k(n + ".wav") for n in names if (TMP / (n + ".wav")).exists()}
     print("sources:", list(src))
-    out_dur = 50.0
+    out_dur = 60.0
     n = int(out_dur * SR)
     mix = np.zeros(n, dtype=np.float32)
 
@@ -83,6 +85,24 @@ def main():
             add(t, cut(src["m255_rom"], rng, d), 0.75)
             t += rng.uniform(4.5, 6.0)
 
+    # 3.5. hardstyle — мощная подложка
+    if "m255_hardstyle" in src:
+        t = 0.0
+        while t < out_dur - 1:
+            d = min(rng.uniform(3.5, 6.5), out_dur - t)
+            add(t, cut(src["m255_hardstyle"], rng, d), 0.7)
+            t += d - 0.2
+
+    # 3.7. ещё мемы (сборники тиктоков) — плотно, жёстко
+    meme_names = [k for k in src if k.startswith("meme_")]
+    t = 0.3
+    while t < out_dur - 1 and meme_names:
+        s2 = random.choice(meme_names)
+        d = min(rng.uniform(1.2, 3.0), len(src[s2]) / SR - 0.1, out_dur - t)
+        if d > 0.3:
+            add(t, cut(src[s2], rng, d), rng.uniform(0.65, 0.9))
+        t += rng.uniform(1.0, 1.7)
+
     # 4. пердежи — очень часто, громко
     fart_sources = [src[k] for k in ("m255_fart", "m255_farts") if k in src]
     t = 0.4
@@ -90,7 +110,7 @@ def main():
         s = random.choice(fart_sources)
         d = min(rng.uniform(0.5, 1.3), len(s) / SR - 0.05)
         add(t, cut(s, rng, d), rng.uniform(0.8, 1.15))
-        t += rng.uniform(1.1, 1.8)
+        t += rng.uniform(0.8, 1.4)
 
     mix = np.tanh(mix * 1.05)
     m = np.max(np.abs(mix)) + 1e-6
