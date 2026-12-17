@@ -48,7 +48,9 @@ def tts(text, out_wav):
             pathlib.Path(tmp).write_bytes(raw)
             flt = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
                    "silenceremove=stop_periods=-1:stop_duration=0.25:stop_threshold=-45dB:stop_silence=0.15,"
-                   "highpass=f=280,lowpass=f=3400,loudnorm=I=-14:TP=-1.2:LRA=9")
+                   "asetrate=44100*0.78,aresample=44100,atempo=1.282,"
+                   "highpass=f=180,lowpass=f=3000,bass=g=5:f=150,"
+                   "aecho=0.8:0.65:55|130:0.35|0.22,loudnorm=I=-14:TP=-1.2:LRA=9")
             subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", tmp, "-af", flt,
                             "-ar", "8000", "-ac", "1", "-c:a", "pcm_s16le", out_wav], check=True)
             pathlib.Path(tmp).unlink(missing_ok=True)
