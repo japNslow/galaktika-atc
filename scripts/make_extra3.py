@@ -105,7 +105,7 @@ def main():
     tts("Бар «Экспонат», Санкт-Петербург. Свободных столиков нет, но специально для вас — наша главная песня. "
         "Оставайтесь на линии, и мы покажем вам, как следует отдыхать в Питере.", g, radio=True)
     shutil.copy(g, RUNTIME / "spb_bar_greet.wav")
-    song = fetch("eksponat", "https://soundcloud.com/user-hardcore/rozw0hdssxoy", 0.0, 45.0)
+    song = fetch("eksponat", "https://soundcloud.com/user-hardcore/rozw0hdssxoy", 0.0, 125.0)
     save(np.concatenate([readwav(g), gap, song]), "spb_bar")
 
     # ===== 2) +7 495 970-00-07 — служба поиска мемов =====
