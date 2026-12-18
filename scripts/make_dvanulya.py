@@ -6,8 +6,10 @@
 3. Сломанный факс БЕЗ dial-up (без гудка и хэндшейка — сразу передача/скрип)
 
 Плюс звуки для «ожидания сотрудника» на любой трёхзначный номер:
-  employee_hold_music.wav — другая музыка (Tim Carleton — Opus No. 1, Cisco hold music)
+  employee_hold_music.wav — Rick Astley «Never Gonna Give You Up» (легендарный рикролл)
   employee_hold_prompt.wav — «Ожидайте ответа сотрудника.»
+Для номера +7 484 234-99-81 все файлы дополнительно деградированы (*_bad.wav):
+узкая полоса, шум, треск, гул 50 Гц, провалы и биткрэш.
 """
 import pathlib, subprocess, sys, wave, time, urllib.request, json, shutil
 import numpy as np
@@ -19,6 +21,9 @@ PROMPTS = ROOT / "audio" / "prompts"
 RUNTIME = ROOT / "runtime" / "var" / "lib" / "asterisk" / "sounds" / "galaktika"
 TMP = pathlib.Path("/tmp/opencode")
 VOICE_FEMALE = "a028a5fcea6342d299303bda3b1ffe51"  # Русский Автоответчик
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from make_dying_noise import band_noise, light_crackle, bitcrush  # noqa: E402
 
 
 def key():
@@ -83,6 +88,37 @@ def hold_from(music, dur=60.0, start_s=8.0):
     return seg / (np.max(np.abs(seg)) + 1e-6) * 0.8
 
 
+def degrade(x, seed=484):
+    """Убитая телефонная линия: узкая полоса, гул, шум, треск, провалы, биткрэш."""
+    x = x - np.mean(x)
+    n = len(x)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    mask = np.ones_like(f, dtype=np.float32)
+    mask[(f < 280) | (f > 3000)] = 0.12
+    x = np.fft.irfft(X * mask, n=n).astype(np.float32)
+    t = np.arange(n) / SR
+    x += 0.025 * np.sin(2 * np.pi * 50 * t) + 0.012 * np.sin(2 * np.pi * 100 * t)
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
+    x += band_noise(n, seed) * 0.06
+    x = light_crackle(x, 55, 0.28, seed + 5)
+    rng = np.random.default_rng(seed)
+    for _ in range(max(1, int(n / SR * 0.8))):
+        pos = int(rng.uniform(0.2, max(0.3, n / SR - 0.2)) * SR)
+        ln = int(rng.uniform(0.02, 0.07) * SR)
+        x[pos:pos + ln] *= 0.05 if rng.random() < 0.6 else 0.25
+    x = bitcrush(x * 1.05, 6, 2)
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.95
+    return x.astype(np.float32)
+
+
+def save_bad(x, name, seed=484):
+    out = SFX / f"{name}_bad.wav"
+    writewav(out, degrade(x, seed))
+    shutil.copy(out, RUNTIME / f"{name}_bad.wav")
+    print(f"{name}_bad.wav", round(len(x) / SR, 2), "s")
+
+
 def main():
     # 1) приветствие автоответчика
     text = ("Здравствуйте! Вы позвонили в компанию «Два Нуля». "
@@ -121,15 +157,28 @@ def main():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
                         "-o", str(TMP / "hold_opus.%(ext)s"),
                         "https://soundcloud.com/iseethroughwalls-com/tim-carleton-opus-no-1"], check=True)
-    hm = to8k(opus, TMP / "hold_opus_8k.wav")
-    writewav(SFX / "employee_hold_music.wav", hold_from(hm, 60.0, 0.0))
+    rick = TMP / "rickroll.wav"
+    if not rick.exists():
+        subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
+                        "-o", str(TMP / "rickroll.%(ext)s"),
+                        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"], check=True)
+    hm = to8k(rick, TMP / "rickroll_8k.wav")
+    emp_music = hold_from(hm, 60.0, 35.0)
+    writewav(SFX / "employee_hold_music.wav", emp_music)
     shutil.copy(SFX / "employee_hold_music.wav", RUNTIME / "employee_hold_music.wav")
-    print("employee_hold_music.wav 60.0 s")
+    print("employee_hold_music.wav 60.0 s (Rick Astley)")
 
     emp = PROMPTS / "employee_hold_prompt.wav"
     tts("Ожидайте ответа сотрудника.", emp)
     shutil.copy(emp, RUNTIME / "employee_hold_prompt.wav")
     print("employee_hold_prompt.wav", round(len(readwav(emp)) / SR, 2), "s")
+
+    # 5) УБИТАЯ ЛИНИЯ для +7 484 234-99-81: деградированные версии всех файлов
+    save_bad(readwav(PROMPTS / "dvanulya_greet.wav"), "dvanulya_greet", 484)
+    save_bad(readwav(SFX / "dvanulya_hold.wav"), "dvanulya_hold", 485)
+    save_bad(readwav(SFX / "fax_nodialup.wav"), "fax_nodialup", 486)
+    save_bad(readwav(PROMPTS / "employee_hold_prompt.wav"), "employee_hold_prompt", 487)
+    save_bad(emp_music, "employee_hold_music", 488)
 
 
 if __name__ == "__main__":
