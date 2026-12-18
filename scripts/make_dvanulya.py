@@ -115,31 +115,32 @@ def degrade(x, seed=484, level="hard"):
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1.0 / SR)
     mask = np.ones_like(f, dtype=np.float32)
-    mask[(f < 370) | (f > 2550)] = 0.05
+    mask[(f < 400) | (f > 2400)] = 0.03
     x = np.fft.irfft(X * mask, n=n).astype(np.float32)
     x = gsm_roundtrip(x, f"{seed}_{n}_a")
     x = gsm_roundtrip(x, f"{seed}_{n}_b")
     x = gsm_roundtrip(x, f"{seed}_{n}_c")
+    x = gsm_roundtrip(x, f"{seed}_{n}_d")
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.88
     t = np.arange(n) / SR
     # сильнее «дышит» громкость
-    x *= (0.72 + 0.28 * np.sin(2 * np.pi * 0.55 * t + seed)).astype(np.float32)
-    x += 0.038 * np.sin(2 * np.pi * 50 * t) + 0.018 * np.sin(2 * np.pi * 100 * t)
-    x += band_noise(n, seed) * 0.10
+    x *= (0.60 + 0.40 * np.sin(2 * np.pi * 0.55 * t + seed)).astype(np.float32)
+    x += 0.052 * np.sin(2 * np.pi * 50 * t) + 0.024 * np.sin(2 * np.pi * 100 * t)
+    x += band_noise(n, seed) * 0.14
     rng = np.random.default_rng(seed)
-    for _ in range(max(4, int(n / SR * 0.28))):
+    for _ in range(max(5, int(n / SR * 0.40))):
         pos = int(rng.uniform(0.05, max(0.1, n / SR - 0.5)) * SR)
         ln = int(rng.uniform(0.08, 0.35) * SR)
-        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.16, 0.34))
+        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.22, 0.44))
         x[pos:pos + ln] += burst[: min(ln, n - pos)]
-    x = light_crackle(x, 90, 0.38, seed + 3)
-    for _ in range(max(3, int(n / SR * 1.3))):
+    x = light_crackle(x, 115, 0.45, seed + 3)
+    for _ in range(max(4, int(n / SR * 2.0))):
         pos = int(rng.uniform(0.15, max(0.2, n / SR - 0.15)) * SR)
-        ln = int(rng.uniform(0.03, 0.12) * SR)
-        x[pos:pos + ln] *= 0.02 if rng.random() < 0.65 else 0.25
-    x = np.tanh(x * 2.6) / np.tanh(2.6)
+        ln = int(rng.uniform(0.04, 0.18) * SR)
+        x[pos:pos + ln] *= 0.01 if rng.random() < 0.7 else 0.2
+    x = np.tanh(x * 3.2) / np.tanh(3.2)
     d = int(0.024 * SR)
-    y = x.copy(); y[d:] += 0.24 * x[:-d]
+    y = x.copy(); y[d:] += 0.32 * x[:-d]
     y = y / (np.max(np.abs(y)) + 1e-9) * 0.95
     return y.astype(np.float32)
 
@@ -152,10 +153,11 @@ def degrade_fax(x, seed=486):
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1.0 / SR)
     mask = np.ones_like(f, dtype=np.float32)
-    mask[(f < 380) | (f > 2500)] = 0.04
+    mask[(f < 420) | (f > 2200)] = 0.03
     x = np.fft.irfft(X * mask, n=n).astype(np.float32)
     x = gsm_roundtrip(x, f"{seed}_{n}_a")
     x = gsm_roundtrip(x, f"{seed}_{n}_b")
+    x = gsm_roundtrip(x, f"{seed}_{n}_c")
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
     rng = np.random.default_rng(seed)
     # рваная связь: куски по 40-200 мс, больше половины выпадает
@@ -165,11 +167,11 @@ def degrade_fax(x, seed=486):
         ln = int(rng.uniform(0.04, 0.20) * SR)
         seg = x[pos:pos + ln]
         r = rng.random()
-        if r < 0.42:
+        if r < 0.30:
             out[pos:pos + len(seg)] = seg              # что-то слышится
-        elif r < 0.52:
+        elif r < 0.38:
             out[pos:pos + len(seg)] = seg * 0.18       # еле слышно
-        elif r < 0.72:
+        elif r < 0.55:
             # обрывок повторяется/дёргается
             if len(seg) > 160:
                 out[pos:pos + len(seg)] = np.tile(seg[:160], len(seg) // 160 + 1)[:len(seg)] * 0.8
@@ -181,16 +183,16 @@ def degrade_fax(x, seed=486):
     x = out
     t = np.arange(n) / SR
     x += 0.025 * np.sin(2 * np.pi * 50 * t) + 0.01 * np.sin(2 * np.pi * 100 * t)
-    noise = band_noise(n, seed + 1) * 0.08
+    noise = band_noise(n, seed + 1) * 0.12
     # шум чуть слышен в паузах и поверх клочков
     x += noise
     for _ in range(max(4, int(n / SR * 0.25))):
         p0 = int(rng.uniform(0.05, max(0.1, n / SR - 0.5)) * SR)
         ln = int(rng.uniform(0.1, 0.45) * SR)
-        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.10, 0.22))
+        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.16, 0.32))
         x[p0:p0 + ln] += burst[: min(ln, n - p0)]
     x = light_crackle(x, 75, 0.35, seed + 2)
-    x = np.tanh(x * 1.6) / np.tanh(1.6)
+    x = np.tanh(x * 2.0) / np.tanh(2.0)
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.95
     return x.astype(np.float32)
 
@@ -203,12 +205,12 @@ def degrade_music(x, seed=484):
     n = len(src)
     t = np.arange(n) / SR
     # замедление/понижение тона + жуткое «плавание» скорости
-    rate = 0.90 + 0.035 * np.sin(2 * np.pi * 0.31 * t) + 0.012 * np.sin(2 * np.pi * 1.7 * t + 0.7)
+    rate = 0.84 + 0.050 * np.sin(2 * np.pi * 0.31 * t) + 0.018 * np.sin(2 * np.pi * 1.7 * t + 0.7)
     phase = np.cumsum(rate)
     phase = np.clip(phase, 0, n - 2)
     x = np.interp(phase, np.arange(n), src).astype(np.float32)
     # детюн-хорус: второй голос с другой фазой плавания
-    rate2 = 0.86 + 0.045 * np.sin(2 * np.pi * 0.43 * t + 1.3)
+    rate2 = 0.78 + 0.060 * np.sin(2 * np.pi * 0.43 * t + 1.3)
     phase2 = np.clip(np.cumsum(rate2), 0, n - 2)
     x2 = np.interp(phase2, np.arange(n), src).astype(np.float32)
     x = 0.62 * x + 0.42 * x2
@@ -216,32 +218,33 @@ def degrade_music(x, seed=484):
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1.0 / SR)
     mask = np.ones_like(f, dtype=np.float32)
-    mask[(f < 270) | (f > 2600)] = 0.05
+    mask[(f < 240) | (f > 2200)] = 0.03
     x = np.fft.irfft(X * mask, n=n).astype(np.float32)
     x = gsm_roundtrip(x, f"{seed}_m_a")
     x = gsm_roundtrip(x, f"{seed}_m_b")
+    x = gsm_roundtrip(x, f"{seed}_m_c")
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
     # тяжёлая тремоло-модуляция и низкий гул
-    x *= (0.58 + 0.42 * np.sin(2 * np.pi * 0.8 * t + seed)).astype(np.float32)
-    x += 0.03 * np.sin(2 * np.pi * 50 * t) + 0.02 * np.sin(2 * np.pi * 37 * t)
+    x *= (0.45 + 0.55 * np.sin(2 * np.pi * 0.8 * t + seed)).astype(np.float32)
+    x += 0.045 * np.sin(2 * np.pi * 50 * t) + 0.03 * np.sin(2 * np.pi * 37 * t)
     # жёсткий перегруз
-    x = np.tanh(x * 2.8) / np.tanh(2.8)
+    x = np.tanh(x * 3.6) / np.tanh(3.6)
     # многократное гулкое эхо
     y = x.copy()
-    for ms, g in ((70, 0.32), (145, 0.22), (260, 0.15), (410, 0.10)):
+    for ms, g in ((70, 0.38), (145, 0.28), (260, 0.20), (410, 0.14), (620, 0.09)):
         d = int(ms * SR / 1000)
         y[d:] += g * x[:-d]
     x = y / (np.max(np.abs(y)) + 1e-9) * 0.9
     # шум, всплески, треск, провалы
     rng = np.random.default_rng(seed)
-    x += band_noise(n, seed) * 0.105
-    for _ in range(max(4, int(n / SR * 0.2))):
+    x += band_noise(n, seed) * 0.145
+    for _ in range(max(6, int(n / SR * 0.35))):
         pos = int(rng.uniform(0.05, max(0.1, n / SR - 0.5)) * SR)
-        ln = int(rng.uniform(0.1, 0.4) * SR)
-        b = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.10, 0.22))
+        ln = int(rng.uniform(0.1, 0.5) * SR)
+        b = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.16, 0.32))
         x[pos:pos + ln] += b[: min(ln, n - pos)]
-    x = light_crackle(x, 80, 0.35, seed + 7)
-    for _ in range(max(3, int(n / SR * 1.1))):
+    x = light_crackle(x, 110, 0.45, seed + 7)
+    for _ in range(max(4, int(n / SR * 1.8))):
         pos = int(rng.uniform(0.1, max(0.15, n / SR - 0.15)) * SR)
         ln = int(rng.uniform(0.03, 0.13) * SR)
         x[pos:pos + ln] *= 0.02 if rng.random() < 0.7 else 0.2
@@ -316,6 +319,17 @@ def main():
     tts("Ожидайте ответа сотрудника.", emp)
     shutil.copy(emp, RUNTIME / "employee_hold_prompt.wav")
     print("employee_hold_prompt.wav", round(len(readwav(emp)) / SR, 2), "s")
+
+    # новые объявления: «направление перегружено» и резервная линия 09-10
+    cong = PROMPTS / "dvanulya_congested.wav"
+    tts("Направление перегружено. Пожалуйста, оставайтесь на линии. Выполняется переадресация.", cong)
+    shutil.copy(cong, RUNTIME / "dvanulya_congested.wav")
+    print("dvanulya_congested.wav", round(len(readwav(cong)) / SR, 2), "s")
+    res = PROMPTS / "dvanulya_reserve_greet.wav"
+    tts("Резервная линия компании «Два Нуля», номер ноль девять — один ноль. Вы дозвонились. "
+        "Направление всё ещё перегружено. Спасибо за звонок.", res)
+    shutil.copy(res, RUNTIME / "dvanulya_reserve_greet.wav")
+    print("dvanulya_reserve_greet.wav", round(len(readwav(res)) / SR, 2), "s")
 
     # 5) УБИТАЯ ЛИНИЯ для +7 484 234-99-81: деградированные версии всех файлов
     save_bad(readwav(PROMPTS / "dvanulya_greet.wav"), "dvanulya_greet", 484)
