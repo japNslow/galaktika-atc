@@ -6,10 +6,10 @@
 3. Сломанный факс БЕЗ dial-up (без гудка и хэндшейка — сразу передача/скрип)
 
 Плюс звуки для «ожидания сотрудника» на любой трёхзначный номер:
-  employee_hold_music.wav — Rick Astley «Never Gonna Give You Up» (легендарный рикролл)
+  employee_hold_music.wav — The Girl from Ipanema (классическая музыка ожидания)
   employee_hold_prompt.wav — «Ожидайте ответа сотрудника.»
 Для номера +7 484 234-99-81 все файлы дополнительно деградированы (*_bad.wav):
-узкая полоса, шум, треск, гул 50 Гц, провалы и биткрэш.
+узкая полоса, GSM-кодек, плавающая громкость, гул 50 Гц, шум, треск, всплески помех и провалы.
 """
 import pathlib, subprocess, sys, wave, time, urllib.request, json, shutil
 import numpy as np
@@ -88,28 +88,63 @@ def hold_from(music, dur=60.0, start_s=8.0):
     return seg / (np.max(np.abs(seg)) + 1e-6) * 0.8
 
 
+def gsm_roundtrip(x, tag):
+    """Прогон через настоящий GSM 06.10 (как в старой сотовой/АТС линии)."""
+    tmp = TMP / f"_gsm_{tag}_in.wav"
+    writewav(tmp, x)
+    gsm = TMP / f"_gsm_{tag}.gsm"
+    out = TMP / f"_gsm_{tag}_out.wav"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(tmp), "-c:a", "gsm",
+                    "-ar", str(SR), "-ac", "1", "-f", "gsm", str(gsm)], check=True)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(gsm), "-ar", str(SR), "-ac", "1",
+                    "-c:a", "pcm_s16le", str(out)], check=True)
+    y = readwav(out)
+    for p in (tmp, gsm, out):
+        pathlib.Path(p).unlink(missing_ok=True)
+    if len(y) < len(x):
+        y = np.concatenate([y, np.zeros(len(x) - len(y), dtype=np.float32)])
+    return y[:len(x)].astype(np.float32)
+
+
 def degrade(x, seed=484):
-    """Убитая телефонная линия: узкая полоса, гул, шум, треск, провалы, биткрэш."""
+    """Реалистично убитая линия: узкая полоса, GSM-компрессия, гул, плавание
+    громкости, редкие всплески помех, треск, короткие провалы, лёгкий перегруз."""
     x = x - np.mean(x)
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.85
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1.0 / SR)
     mask = np.ones_like(f, dtype=np.float32)
-    mask[(f < 280) | (f > 3000)] = 0.12
+    mask[(f < 300) | (f > 3000)] = 0.10
     x = np.fft.irfft(X * mask, n=n).astype(np.float32)
+    x = gsm_roundtrip(x, f"{seed}_{n}")
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.88
     t = np.arange(n) / SR
-    x += 0.025 * np.sin(2 * np.pi * 50 * t) + 0.012 * np.sin(2 * np.pi * 100 * t)
-    x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
-    x += band_noise(n, seed) * 0.06
-    x = light_crackle(x, 55, 0.28, seed + 5)
+    # «дыхание» линии: медленно плавает громкость
+    x *= (0.92 + 0.08 * np.sin(2 * np.pi * 0.6 * t + seed)).astype(np.float32)
+    # фон 50 Гц с гармониками
+    x += 0.016 * np.sin(2 * np.pi * 50 * t) + 0.007 * np.sin(2 * np.pi * 100 * t)
+    # ровный шум + редкие всплески помех
+    x += band_noise(n, seed) * 0.032
     rng = np.random.default_rng(seed)
-    for _ in range(max(1, int(n / SR * 0.8))):
+    for _ in range(max(2, int(n / SR * 0.06))):
+        pos = int(rng.uniform(0.1, max(0.2, n / SR - 0.4)) * SR)
+        ln = int(rng.uniform(0.08, 0.3) * SR)
+        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.06, 0.13))
+        x[pos:pos + ln] += burst[: min(ln, n - pos)]
+    x = light_crackle(x, 35, 0.18, seed + 3)
+    # короткие провалы (обрывки связи)
+    for _ in range(max(1, int(n / SR * 0.3))):
         pos = int(rng.uniform(0.2, max(0.3, n / SR - 0.2)) * SR)
-        ln = int(rng.uniform(0.02, 0.07) * SR)
-        x[pos:pos + ln] *= 0.05 if rng.random() < 0.6 else 0.25
-    x = bitcrush(x * 1.05, 6, 2)
-    x = x / (np.max(np.abs(x)) + 1e-9) * 0.95
-    return x.astype(np.float32)
+        ln = int(rng.uniform(0.02, 0.06) * SR)
+        x[pos:pos + ln] *= 0.08 if rng.random() < 0.6 else 0.3
+    # лёгкий перегруз лампы/тракта
+    x = np.tanh(x * 1.3) / np.tanh(1.3)
+    # короткое эхо линии
+    d = int(0.018 * SR)
+    y = x.copy(); y[d:] += 0.10 * x[:-d]
+    y = y / (np.max(np.abs(y)) + 1e-9) * 0.95
+    return y.astype(np.float32)
 
 
 def save_bad(x, name, seed=484):
@@ -157,16 +192,16 @@ def main():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
                         "-o", str(TMP / "hold_opus.%(ext)s"),
                         "https://soundcloud.com/iseethroughwalls-com/tim-carleton-opus-no-1"], check=True)
-    rick = TMP / "rickroll.wav"
-    if not rick.exists():
+    ipan = TMP / "ipanema.wav"
+    if not ipan.exists():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
-                        "-o", str(TMP / "rickroll.%(ext)s"),
-                        "https://www.youtube.com/watch?v=dQw4w9WgXcQ"], check=True)
-    hm = to8k(rick, TMP / "rickroll_8k.wav")
-    emp_music = hold_from(hm, 60.0, 35.0)
+                        "-o", str(TMP / "ipanema.%(ext)s"),
+                        "https://soundcloud.com/mwrankin/astrud-gilberto-and-stan-getz"], check=True)
+    hm = to8k(ipan, TMP / "ipanema_8k.wav")
+    emp_music = hold_from(hm, 60.0, 5.0)
     writewav(SFX / "employee_hold_music.wav", emp_music)
     shutil.copy(SFX / "employee_hold_music.wav", RUNTIME / "employee_hold_music.wav")
-    print("employee_hold_music.wav 60.0 s (Rick Astley)")
+    print("employee_hold_music.wav 60.0 s (The Girl from Ipanema)")
 
     emp = PROMPTS / "employee_hold_prompt.wav"
     tts("Ожидайте ответа сотрудника.", emp)
