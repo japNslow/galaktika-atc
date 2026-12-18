@@ -13,14 +13,14 @@ RUNTIME = ROOT / "runtime" / "var" / "lib" / "asterisk" / "sounds" / "galaktika"
 TMP = pathlib.Path("/tmp/opencode")
 VOICE_FEMALE = "a028a5fcea6342d299303bda3b1ffe51"  # Русский Автоответчик
 
-# популярные мемы Литвина (порядок воспроизведения)
+# популярные мемы Литвина (порядок воспроизведения): (файл, youtube id, start, end)
 MEMES = [
-    ("lit_sound", "oiiJOsyP6gw"),      # звук литвина
-    ("lit_cha", "SpwyPOxPaSM"),        # Литвин — ЧА ЩА
-    ("lit_orig", "KRgpvUslV0k"),       # оригинальный мем с Литвином
-    ("lit_mem", "-Qg26ObXSYs"),        # ИДИ СЮДА Я ТЕБЕ КАЛИТКУ РАЗНЕСУ
+    ("lit_sound", "oiiJOsyP6gw", None, None),      # звук литвина
+    ("lit_cha", "SpwyPOxPaSM", None, None),         # Литвин — ЧА ЩА (у кошечки болит)
+    ("lit_33", "ATlKymYzCS8", 0.0, 16.5),           # Кто первый полетел в космос? — Гагарин. Женой.
+    ("lit_mem", "-Qg26ObXSYs", 3.85, None),         # О братик ты что тоже здесь...
 ]
-FINAL = ("lit_final", "rSMOGpdcvkU")   # ну ка иди сюда я тебе ща разьебу калитку нахуй
+FINAL = ("lit_final", "rSMOGpdcvkU", 0.0, 3.85)    # один раз: а ну-ка иди сюда, я тебе ща разъебу калитку, нахуй
 
 
 def key():
@@ -32,18 +32,24 @@ def key():
     raise SystemExit("no FISH_API_KEY")
 
 
-def fetch(name, vid):
+def fetch(name, vid, start=None, end=None):
     src = TMP / f"{name}.wav"
     if not src.exists():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
                         "-o", str(TMP / f"{name}.%(ext)s"),
                         f"https://www.youtube.com/watch?v={vid}"], check=True)
-    dst = TMP / f"{name}_8k.wav"
+    tag = f"{name}_{start}_{end}_8k.wav".replace("None", "x")
+    dst = TMP / tag
     flt = ("silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05,"
            "silenceremove=stop_periods=-1:stop_duration=0.25:stop_threshold=-45dB:stop_silence=0.15,"
            "highpass=f=250,lowpass=f=3400,loudnorm=I=-15:TP=-1.2:LRA=10")
-    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(src), "-af", flt,
-                    "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(dst)], check=True)
+    cmd = ["ffmpeg", "-y", "-v", "error", "-i", str(src)]
+    if start is not None:
+        cmd += ["-ss", str(start)]
+    if end is not None:
+        cmd += ["-to", str(end)]
+    cmd += ["-af", flt, "-ar", str(SR), "-ac", "1", "-c:a", "pcm_s16le", str(dst)]
+    subprocess.run(cmd, check=True)
     with wave.open(str(dst), "rb") as w:
         return np.frombuffer(w.readframes(w.getnframes()), dtype="<i2").astype(np.float32) / 32768.0
 
@@ -90,13 +96,13 @@ def main():
     shutil.copy(name, RUNTIME / "litvin_name.wav")
     parts = [readwav(name)]
     gap = np.zeros(int(0.15 * SR), dtype=np.float32)
-    for n, vid in MEMES:
-        x = fetch(n, vid)
+    for n, vid, st, en in MEMES:
+        x = fetch(n, vid, st, en)
         x = x / (np.max(np.abs(x)) + 1e-6) * 0.9
         parts += [x, gap]
         print(n, round(len(x) / SR, 2), "s")
-    f, fvid = FINAL
-    fx = fetch(f, fvid)
+    f, fvid, fst, fen = FINAL
+    fx = fetch(f, fvid, fst, fen)
     fx = fx / (np.max(np.abs(fx)) + 1e-6) * 0.95
     parts += [fx, np.zeros(int(0.2 * SR), dtype=np.float32)]
     mix = np.concatenate(parts)
