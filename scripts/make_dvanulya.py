@@ -106,50 +106,101 @@ def gsm_roundtrip(x, tag):
     return y[:len(x)].astype(np.float32)
 
 
-def degrade(x, seed=484):
-    """Реалистично убитая линия: узкая полоса, GSM-компрессия, гул, плавание
-    громкости, редкие всплески помех, треск, короткие провалы, лёгкий перегруз."""
+def degrade(x, seed=484, level="hard"):
+    """Реалистично убитая линия: узкая полоса, GSM-компрессия (2 прохода),
+    гул, плавание громкости, сильные всплески помех, треск, провалы, перегруз."""
     x = x - np.mean(x)
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.85
     n = len(x)
     X = np.fft.rfft(x)
     f = np.fft.rfftfreq(n, 1.0 / SR)
     mask = np.ones_like(f, dtype=np.float32)
-    mask[(f < 300) | (f > 3000)] = 0.10
+    mask[(f < 340) | (f > 2750)] = 0.07
     x = np.fft.irfft(X * mask, n=n).astype(np.float32)
-    x = gsm_roundtrip(x, f"{seed}_{n}")
+    x = gsm_roundtrip(x, f"{seed}_{n}_a")
+    x = gsm_roundtrip(x, f"{seed}_{n}_b")
     x = x / (np.max(np.abs(x)) + 1e-9) * 0.88
     t = np.arange(n) / SR
-    # «дыхание» линии: медленно плавает громкость
-    x *= (0.92 + 0.08 * np.sin(2 * np.pi * 0.6 * t + seed)).astype(np.float32)
-    # фон 50 Гц с гармониками
-    x += 0.016 * np.sin(2 * np.pi * 50 * t) + 0.007 * np.sin(2 * np.pi * 100 * t)
-    # ровный шум + редкие всплески помех
-    x += band_noise(n, seed) * 0.032
+    # сильнее «дышит» громкость
+    x *= (0.82 + 0.18 * np.sin(2 * np.pi * 0.55 * t + seed)).astype(np.float32)
+    x += 0.028 * np.sin(2 * np.pi * 50 * t) + 0.012 * np.sin(2 * np.pi * 100 * t)
+    x += band_noise(n, seed) * 0.07
     rng = np.random.default_rng(seed)
-    for _ in range(max(2, int(n / SR * 0.06))):
-        pos = int(rng.uniform(0.1, max(0.2, n / SR - 0.4)) * SR)
-        ln = int(rng.uniform(0.08, 0.3) * SR)
-        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.06, 0.13))
+    for _ in range(max(3, int(n / SR * 0.18))):
+        pos = int(rng.uniform(0.05, max(0.1, n / SR - 0.5)) * SR)
+        ln = int(rng.uniform(0.08, 0.35) * SR)
+        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.12, 0.28))
         x[pos:pos + ln] += burst[: min(ln, n - pos)]
-    x = light_crackle(x, 35, 0.18, seed + 3)
-    # короткие провалы (обрывки связи)
-    for _ in range(max(1, int(n / SR * 0.3))):
-        pos = int(rng.uniform(0.2, max(0.3, n / SR - 0.2)) * SR)
-        ln = int(rng.uniform(0.02, 0.06) * SR)
-        x[pos:pos + ln] *= 0.08 if rng.random() < 0.6 else 0.3
-    # лёгкий перегруз лампы/тракта
-    x = np.tanh(x * 1.3) / np.tanh(1.3)
-    # короткое эхо линии
-    d = int(0.018 * SR)
-    y = x.copy(); y[d:] += 0.10 * x[:-d]
+    x = light_crackle(x, 70, 0.32, seed + 3)
+    for _ in range(max(2, int(n / SR * 0.85))):
+        pos = int(rng.uniform(0.15, max(0.2, n / SR - 0.15)) * SR)
+        ln = int(rng.uniform(0.03, 0.12) * SR)
+        x[pos:pos + ln] *= 0.02 if rng.random() < 0.65 else 0.25
+    x = np.tanh(x * 1.9) / np.tanh(1.9)
+    d = int(0.024 * SR)
+    y = x.copy(); y[d:] += 0.16 * x[:-d]
     y = y / (np.max(np.abs(y)) + 1e-9) * 0.95
     return y.astype(np.float32)
 
 
+def degrade_fax(x, seed=486):
+    """Факс почти не работает: клочки сигнала, провалы, помехи, обрывы."""
+    x = x - np.mean(x)
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.85
+    n = len(x)
+    X = np.fft.rfft(x)
+    f = np.fft.rfftfreq(n, 1.0 / SR)
+    mask = np.ones_like(f, dtype=np.float32)
+    mask[(f < 380) | (f > 2500)] = 0.04
+    x = np.fft.irfft(X * mask, n=n).astype(np.float32)
+    x = gsm_roundtrip(x, f"{seed}_{n}_a")
+    x = gsm_roundtrip(x, f"{seed}_{n}_b")
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.9
+    rng = np.random.default_rng(seed)
+    # рваная связь: куски по 40-200 мс, больше половины выпадает
+    out = np.zeros(n, dtype=np.float32)
+    pos = 0
+    while pos < n:
+        ln = int(rng.uniform(0.04, 0.20) * SR)
+        seg = x[pos:pos + ln]
+        r = rng.random()
+        if r < 0.42:
+            out[pos:pos + len(seg)] = seg              # что-то слышится
+        elif r < 0.52:
+            out[pos:pos + len(seg)] = seg * 0.18       # еле слышно
+        elif r < 0.72:
+            # обрывок повторяется/дёргается
+            if len(seg) > 160:
+                out[pos:pos + len(seg)] = np.tile(seg[:160], len(seg) // 160 + 1)[:len(seg)] * 0.8
+            else:
+                out[pos:pos + len(seg)] = seg * 0.5
+        else:
+            out[pos:pos + len(seg)] = 0.0              # тишина/обрыв
+        pos += ln
+    x = out
+    t = np.arange(n) / SR
+    x += 0.025 * np.sin(2 * np.pi * 50 * t) + 0.01 * np.sin(2 * np.pi * 100 * t)
+    noise = band_noise(n, seed + 1) * 0.08
+    # шум чуть слышен в паузах и поверх клочков
+    x += noise
+    for _ in range(max(4, int(n / SR * 0.25))):
+        p0 = int(rng.uniform(0.05, max(0.1, n / SR - 0.5)) * SR)
+        ln = int(rng.uniform(0.1, 0.45) * SR)
+        burst = band_noise(ln, int(rng.integers(0, 100000))) * float(rng.uniform(0.10, 0.22))
+        x[p0:p0 + ln] += burst[: min(ln, n - p0)]
+    x = light_crackle(x, 75, 0.35, seed + 2)
+    x = np.tanh(x * 1.6) / np.tanh(1.6)
+    x = x / (np.max(np.abs(x)) + 1e-9) * 0.95
+    return x.astype(np.float32)
+
+
 def save_bad(x, name, seed=484):
     out = SFX / f"{name}_bad.wav"
-    writewav(out, degrade(x, seed))
+    if name == "fax_nodialup":
+        y = degrade_fax(x, seed)
+    else:
+        y = degrade(x, seed)
+    writewav(out, y)
     shutil.copy(out, RUNTIME / f"{name}_bad.wav")
     print(f"{name}_bad.wav", round(len(x) / SR, 2), "s")
 
