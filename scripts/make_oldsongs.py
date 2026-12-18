@@ -39,6 +39,13 @@ TRACKS = [
     ("old_tehnologia", "Технология — Нажми на кнопку", "https://soundcloud.com/alexandertip/technologiyanagminaknopky", 10.0, 100.0),
 ]
 
+EXTRA = [
+    ("old_chastushki", "Сектор Газа — Частушки", "https://soundcloud.com/haregar37/chastushki", 10.0, 100.0),
+    ("old_nazhmi", "Сектор Газа — Нажми на газ", "https://soundcloud.com/ishii-974317771/nazhmi-na-gaz-sektor-gaza", 0.0, 85.0),
+    ("old_radioactive", "Сектор Газа — Радиоактивная улыбка", "https://soundcloud.com/gogougogoog/radioaktivnaya-ulybka", 10.0, 100.0),
+    ("old_eksponat", "Ленинград — Экспонат", "https://soundcloud.com/user-hardcore/rozw0hdssxoy", 0.0, 90.0),
+]
+
 
 def key():
     for p in (ROOT / ".env", ROOT.parent / "videos" / "smeshnoe-video" / ".env"):
@@ -102,10 +109,17 @@ def main():
     tts("Московская служба олдскульных песен. Нажмите один — Руки Вверх. Два — Русский размер. "
         "Три — Ленинград. Четыре — Виктор Цой. Пять — Юрий Шатунов. "
         "Шесть — Сектор Газа. Семь — Иванушки Интернешнл. Восемь — Мираж. Девять — Технология. "
-        "Нажмите ноль, чтобы услышать меню ещё раз.", g)
+        "Нажмите ноль, чтобы услышать меню ещё раз. "
+        "Нажмите звёздочку, чтобы услышать дополнительные песни.", g)
     shutil.copy(g, RUNTIME / "old_greet.wav")
     print("old_greet", round(len(g.read_bytes()) / 16000, 2), "s")
-    for name, title, url, st, en in TRACKS:
+    g2 = PROMPTS / "old_greet2.wav"
+    tts("Дополнительные песни. Нажмите один — Сектор Газа, Частушки. "
+        "Два — Сектор Газа, Нажми на газ. Три — Сектор Газа, Радиоактивная улыбка. "
+        "Четыре — Ленинград, Экспонат. Нажмите ноль, чтобы вернуться в главное меню.", g2)
+    shutil.copy(g2, RUNTIME / "old_greet2.wav")
+    print("old_greet2", round(len(g2.read_bytes()) / 16000, 2), "s")
+    for name, title, url, st, en in TRACKS + EXTRA:
         x = fetch(name, url, st, en)
         save(x, name)
 
