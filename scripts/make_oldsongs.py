@@ -7,6 +7,10 @@ DTMF-меню 1-5:
   3 — Ленинград «WWW»
   4 — Кино (Виктор Цой) «Группа крови»
   5 — Юрий Шатунов «Белые розы»
+  6 — Сектор Газа «Лирика»
+  7 — Иванушки International «Тополиный пух»
+  8 — Мираж «Музыка нас связала»
+  9 — Технология «Нажми на кнопку»
 """
 import json, pathlib, shutil, subprocess, sys, time, urllib.request, wave
 import numpy as np
@@ -24,11 +28,15 @@ from make_dying_noise import write_wav, band_noise, light_crackle  # noqa: E402
 
 # (файл, звук-название, soundcloud url, начало, конец)
 TRACKS = [
-    ("old_ruki", "Руки Вверх — Крошка моя", "https://soundcloud.com/ryki-vverh/ruki-vverkh-kroshka-moya", 5.0, 48.0),
-    ("old_razmer", "Русский размер — Ангел дня", "https://soundcloud.com/eugene-schapov/angel-dnya-2000", 15.0, 60.0),
-    ("old_leningrad", "Ленинград — WWW", "https://soundcloud.com/user-1804142/leningrad-www", 0.0, 40.0),
-    ("old_kino", "Кино — Группа крови", "https://soundcloud.com/kino-119988254/gruppa-krovi", 50.0, 95.0),
-    ("old_shatunov", "Юрий Шатунов — Белые розы", "https://soundcloud.com/yurii-shatunov/belye-rozy", 10.0, 55.0),
+    ("old_ruki", "Руки Вверх — Крошка моя", "https://soundcloud.com/ryki-vverh/ruki-vverkh-kroshka-moya", 5.0, 95.0),
+    ("old_razmer", "Русский размер — Ангел дня", "https://soundcloud.com/eugene-schapov/angel-dnya-2000", 15.0, 105.0),
+    ("old_leningrad", "Ленинград — WWW", "https://soundcloud.com/user-1804142/leningrad-www", 0.0, 90.0),
+    ("old_kino", "Кино — Группа крови", "https://soundcloud.com/kino-119988254/gruppa-krovi", 50.0, 140.0),
+    ("old_shatunov", "Юрий Шатунов — Белые розы", "https://soundcloud.com/yurii-shatunov/belye-rozy", 10.0, 100.0),
+    ("old_sektor", "Сектор Газа — Лирика", "https://soundcloud.com/user-23135502/sektor-gaza-lirika", 15.0, 105.0),
+    ("old_ivanushki", "Иванушки International — Тополиный пух", "https://soundcloud.com/tigirana-moore/ivanushki-topolinny-puh", 10.0, 100.0),
+    ("old_mirage", "Мираж — Музыка нас связала", "https://soundcloud.com/minsktechno/d60f5egvjwoa", 10.0, 100.0),
+    ("old_tehnologia", "Технология — Нажми на кнопку", "https://soundcloud.com/alexandertip/technologiyanagminaknopky", 10.0, 100.0),
 ]
 
 
@@ -93,6 +101,7 @@ def main():
     g = PROMPTS / "old_greet.wav"
     tts("Московская служба олдскульных песен. Нажмите один — Руки Вверх. Два — Русский размер. "
         "Три — Ленинград. Четыре — Виктор Цой. Пять — Юрий Шатунов. "
+        "Шесть — Сектор Газа. Семь — Иванушки Интернешнл. Восемь — Мираж. Девять — Технология. "
         "Нажмите ноль, чтобы услышать меню ещё раз.", g)
     shutil.copy(g, RUNTIME / "old_greet.wav")
     print("old_greet", round(len(g.read_bytes()) / 16000, 2), "s")
