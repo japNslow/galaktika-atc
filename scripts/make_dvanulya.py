@@ -6,7 +6,7 @@
 3. Сломанный факс БЕЗ dial-up (без гудка и хэндшейка — сразу передача/скрип)
 
 Плюс звуки для «ожидания сотрудника» на любой трёхзначный номер:
-  employee_hold_music.wav — The Girl from Ipanema (классическая музыка ожидания)
+  employee_hold_music.wav — Tim Carleton «Opus No. 1» (Cisco hold music), 120 секунд
   employee_hold_prompt.wav — «Ожидайте ответа сотрудника.»
 Для номера +7 484 234-99-81 все файлы дополнительно деградированы (*_bad.wav):
 узкая полоса, GSM-кодек, плавающая громкость, гул 50 Гц, шум, треск, всплески помех и провалы.
@@ -19,7 +19,8 @@ SR = 8000
 SFX = ROOT / "audio" / "sfx"
 PROMPTS = ROOT / "audio" / "prompts"
 RUNTIME = ROOT / "runtime" / "var" / "lib" / "asterisk" / "sounds" / "galaktika"
-TMP = pathlib.Path("/tmp/opencode")
+TMP = ROOT / "audio" / "sources"
+TMP.mkdir(parents=True, exist_ok=True)
 VOICE_FEMALE = "a028a5fcea6342d299303bda3b1ffe51"  # Русский Автоответчик
 
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -304,16 +305,16 @@ def main():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
                         "-o", str(TMP / "hold_opus.%(ext)s"),
                         "https://soundcloud.com/iseethroughwalls-com/tim-carleton-opus-no-1"], check=True)
-    ipan = TMP / "ipanema.wav"
-    if not ipan.exists():
+    opus = TMP / "hold_opus.wav"
+    if not opus.exists():
         subprocess.run(["yt-dlp", "--no-warnings", "-f", "bestaudio", "-x", "--audio-format", "wav",
-                        "-o", str(TMP / "ipanema.%(ext)s"),
-                        "https://soundcloud.com/mwrankin/astrud-gilberto-and-stan-getz"], check=True)
-    hm = to8k(ipan, TMP / "ipanema_8k.wav")
-    emp_music = hold_from(hm, 60.0, 5.0)
+                        "-o", str(TMP / "hold_opus.%(ext)s"),
+                        "https://soundcloud.com/iseethroughwalls-com/tim-carleton-opus-no-1"], check=True)
+    hm = to8k(opus, TMP / "hold_opus_8k.wav")
+    emp_music = hold_from(hm, 120.0, 0.0)
     writewav(SFX / "employee_hold_music.wav", emp_music)
     shutil.copy(SFX / "employee_hold_music.wav", RUNTIME / "employee_hold_music.wav")
-    print("employee_hold_music.wav 60.0 s (The Girl from Ipanema)")
+    print("employee_hold_music.wav 120.0 s (Opus No. 1)")
 
     emp = PROMPTS / "employee_hold_prompt.wav"
     tts("Ожидайте ответа сотрудника.", emp)
